@@ -24,7 +24,6 @@
 			font-weight: 600;
 			line-height: 18px;
 			letter-spacing: -0.18px;
-			margin-top: 20px;
 			break-after: avoid;
 		}
 
@@ -38,6 +37,7 @@
 			line-height: 12px;
 			letter-spacing: -0.12px;
 			break-after: avoid;
+			margin: 0;
 		}
 
 		h3 {
@@ -178,11 +178,13 @@
 		/* Total de Emissões por tecnologia e material */
 		.gm-grafico { font-family: inherit; color: inherit; max-width: 360px; }
 		.gm-grafico .gm-grupo { margin-bottom: 14px; }
-		.gm-grafico .gm-titulo { font-size: 8px; font-weight: 400; margin: 0 0 4px; }
+		.gm-grafico .gm-titulo { font-size: 12px; font-weight: 400; margin: 0 0 4px; }
 		.gm-grafico .gm-legenda { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 8px; font-size: 12px; }
-		.gm-grafico .gm-item { display: inline-flex; align-items: center; gap: 6px; font-size: 6px; }
-		.gm-grafico .gm-cor { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
+		.gm-grafico .gm-item { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; }
+		.gm-grafico .gm-cor { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 		.gm-grafico .gm-rotulo { fill: #fff; font-size: 6px; font-weight: 700; }
+		.gm-grafico .gm-legenda-total { margin-top: 12px; padding-top: 8px; border-top: 1px solid rgba(128, 128, 128, .3); }
+	
 
 		/* Impacto de CUM por tecnologia (m³/m²) */
 		.gc-chart {
@@ -221,7 +223,7 @@
 	</style>
 </head>
 <body>
-	<h1 style="margin-top: 10px;">Dados do projeto</h1>
+	<h1>Dados do projeto</h1>
 	<p class="text">Informações fundamentais e características de identificação do projeto, incluindo localização, dimensões principais e fase do projeto.</p>
 
 	<div style="display: flex; align-items: flex-start; gap: 15px; margin-bottom: 7.5px;">
@@ -1281,46 +1283,54 @@
 			const kg = v => fmtPct(v).replace(".", ",") + "Kg";
 			const largura = 360, altura = 12;
 			const raiz = d3.select(seletor).classed("gm-grafico", true).html("");
-		
+
 			// uma cor estável por material, definida a partir de todos os materiais presentes nos dados
 			const nomes = [...new Set(data.flatMap(d => d.itens.map(i => i.material)))];
 			const cor = d3.scaleOrdinal().domain(nomes).range(paleta); // repete a paleta se houver mais materiais que cores
-			
+
 			data.forEach(d => {
 				const total = d3.sum(d.itens, i => i.kg);
 				let acc = 0;
 				const partes = d.itens.map(i => {
-				const p = { ...i, pct: total ? i.kg / total * 100 : 0, x0: acc };
-				acc += p.pct;
-				return p;
+					const p = { ...i, pct: total ? i.kg / total * 100 : 0, x0: acc };
+					acc += p.pct;
+					return p;
 				});
-			
+
 				const grupo = raiz.append("div").attr("class", "gm-grupo");
 				grupo.append("div").attr("class", "gm-titulo").attr("role", "heading").attr("aria-level", 3).text(d.nome);
-			
+
 				const x = d3.scaleLinear().domain([0, 100]).range([0, largura]);
 				const svg = grupo.append("svg").attr("viewBox", `0 0 ${largura} ${altura}`).attr("width", "100%");
 				const g = svg.selectAll("g").data(partes).join("g");
-			
+
 				g.append("rect")
-				.attr("x", p => x(p.x0))
-				.attr("width", p => x(p.pct))
-				.attr("height", altura)
-				.attr("fill", p => cor(p.material))
-				.append("title").text(p => `${p.material}: ${pt(p.pct)} / ${kg(p.kg)}`);
-			
+					.attr("x", p => x(p.x0))
+					.attr("width", p => x(p.pct))
+					.attr("height", altura)
+					.attr("fill", p => cor(p.material))
+					.append("title").text(p => `${p.material}: ${pt(p.pct)} / ${kg(p.kg)}`);
+
 				// rótulo só quando a fatia tem espaço
 				g.filter(p => x(p.pct) > 20).append("text")
-				.attr("class", "gm-rotulo")
-				.attr("x", p => x(p.x0) + 4)
-				.attr("y", altura / 2)
-				.attr("dominant-baseline", "middle")
-				.text(p => pt(p.pct));
-			
-				grupo.append("div").attr("class", "gm-legenda")
-				.selectAll(".gm-item").data(partes).join("span").attr("class", "gm-item")
-				.html(p => `<i class="gm-cor" style="background:${cor(p.material)}"></i>${p.material} (${pt(p.pct)} / ${kg(p.kg)})`);
+					.attr("class", "gm-rotulo")
+					.attr("x", p => x(p.x0) + 4)
+					.attr("y", altura / 2)
+					.attr("dominant-baseline", "middle")
+					.text(p => pt(p.pct));
 			});
+
+			// legenda única ao final, com o total agregado de cada material
+			const totalGeral = d3.sum(data, d => d3.sum(d.itens, i => i.kg));
+			const totaisPorMaterial = nomes.map(material => ({
+				material,
+				kg: d3.sum(data, d => d3.sum(d.itens.filter(i => i.material === material), i => i.kg))
+			}));
+
+			raiz.append("div").attr("class", "gm-legenda gm-legenda-total")
+				.selectAll(".gm-item").data(totaisPorMaterial).join("span")
+				.attr("class", "gm-item")
+				.html(m => `<i class="gm-cor" style="background:${cor(m.material)}"></i>${m.material} (${pt(totalGeral ? m.kg / totalGeral * 100 : 0)} / ${kg(m.kg)})`);
 		}
 		renderChartGM(data.gm);
 
@@ -1399,6 +1409,15 @@
 				nome: d.nome,
 				valores: new Map(d.series.map(s => [s.nome, s.valor]))
 			}));
+
+			// Formatadores pt-BR
+			const locale = d3.formatLocale({ decimal: ",", thousands: ".", grouping: [3] });
+			const sbcFmt = locale.format(".2f");   // valores nas barras e quantidade na legenda
+			const pctFmt = locale.format(".1f");   // porcentagem na legenda
+
+			// Total por série e total geral (para a legenda)
+			const totais = new Map(keys.map(k => [k, d3.sum(rows, r => r.valores.get(k) || 0)]));
+			const totalGeral = d3.sum([...totais.values()]);
 			
 			const width = 370;
 			const margin = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -1441,7 +1460,7 @@
 				.attr("class", "sbc-label")
 				.attr("x", 0)                       // colado na esquerda
 				.attr("y", d => y(d.nome) + y.bandwidth() / 2)
-				.attr("text-anchor", "start")       // era "end"
+				.attr("text-anchor", "start")
 				.attr("dominant-baseline", "middle")
 				.text(d => d.nome);
 
@@ -1461,7 +1480,6 @@
 				.attr("height", y.bandwidth());
 			
 			// Valores dentro das barras (não desenha onde o valor é 0)
-			const sbcFmt = d3.formatLocale({ decimal: ",", thousands: ".", grouping: [3] }).format(".2f");
 			groups.selectAll("text")
 				.data(d => d.filter(v => v[1] - v[0] > 0))
 				.join("text")
@@ -1476,7 +1494,7 @@
 					if (larguraTexto + 4 > larguraBarra) this.remove(); // 4px de folga de cada lado
 				});
 			
-			// Legenda dinâmica, quebrando de linha quando não couber
+			// Legenda dinâmica (nome, quantidade e porcentagem), quebrando de linha quando não couber
 			const legendTop = margin.top + plotHeight + 14;
 			const legend = svg.append("g").attr("class", "sbc-legend");
 			const maxX = width - margin.right - margin.left;
@@ -1485,8 +1503,13 @@
 			keys.forEach(k => {
 				const g = legend.append("g");
 				g.append("rect").attr("width", 12).attr("height", 12).attr("rx", 2).attr("fill", color(k));
+
+				const qtd = totais.get(k);
+				const pct = totalGeral > 0 ? (qtd / totalGeral) * 100 : 0;
+				const rotulo = `${k}: ${sbcFmt(qtd)} (${pctFmt(pct)}%)`;
+
 				const t = g.append("text").attr("x", 22).attr("y", 8)
-				.attr("dominant-baseline", "middle").text(k);
+					.attr("dominant-baseline", "middle").text(rotulo);
 				const itemWidth = 22 + t.node().getComputedTextLength();
 			
 				if (offsetX > 0 && offsetX + itemWidth > maxX) { offsetX = 0; row++; }
