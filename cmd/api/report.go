@@ -128,8 +128,6 @@ type ReportData struct {
 	TotalUC          int
 	TotalUCArea      float64
 
-	SourcesTotal float32
-
 	Report                  *ProjectBenchmarkReport
 	BaseLineCO2reference    float64
 	BestC02Reference        float64
@@ -664,14 +662,14 @@ func buildTableCarbonEnergy(emissions []data.ProjectMaterialEmissions, totalArea
 
 	makeMaterialRow := func(e data.ProjectMaterialEmissions) TableRow {
 		row := TableRow{
-			Type:       "material",
-			Name:       materialDisplayName(e.Material) + " " + resistanceDisplayName(e.Resistance),
-			Co2Min:     e.CO2Min,
-			Co2Max:     e.CO2Max,
-			EnergyMin:  e.EnergyMin,
-			EnergyMax:  e.EnergyMax,
-			Cum:        e.Quantity,
-			HasCum:     e.Technology != "structural_masonry" && hasCumMaterial(e.Material),
+			Type:      "material",
+			Name:      materialDisplayName(e.Material) + " " + resistanceDisplayName(e.Resistance),
+			Co2Min:    e.CO2Min,
+			Co2Max:    e.CO2Max,
+			EnergyMin: e.EnergyMin,
+			EnergyMax: e.EnergyMax,
+			Cum:       e.Quantity,
+			HasCum:    e.Technology != "structural_masonry" && hasCumMaterial(e.Material),
 		}
 		row.Co2Prov = (row.Co2Min + row.Co2Max) / 2
 		row.EnergyProv = (row.EnergyMin + row.EnergyMax) / 2
@@ -843,7 +841,7 @@ func (app *application) screenshotHandler(w http.ResponseWriter, r *http.Request
 		app.serverErrorResponse(w, r, err)
 		return
 	}
-	sources, sourcesTotal := buildSourceData(sourceDistribution)
+	sources, _ := buildSourceData(sourceDistribution)
 
 	projectMaterialEmissions, err := app.models.Modules.GetProjectMaterialEmissionsByTechnology(projectID)
 	if err != nil {
@@ -901,8 +899,6 @@ func (app *application) screenshotHandler(w http.ResponseWriter, r *http.Request
 		TotalUC:     totalUC,
 		TotalUCArea: totalUCArea,
 
-		SourcesTotal: sourcesTotal,
-
 		Report:                  report,
 		BaseLineCO2reference:    *report.Baseline.CO2.Reference,
 		BestC02Reference:        *report.BestProjects.CO2.Reference,
@@ -929,11 +925,11 @@ func (app *application) screenshotHandler(w http.ResponseWriter, r *http.Request
 	}
 
 	var jsonData = JSONData{
-		Sources: sources,
-		GM:      gm,
-		GC:      gcPoints,
-		SBC1:    buildSBCLinhas(project.Units, "energy"),
-		SBC2:    buildSBCLinhas(project.Units, "co2"),
+		Sources:     sources,
+		GM:          gm,
+		GC:          gcPoints,
+		SBC1:        buildSBCLinhas(project.Units, "energy"),
+		SBC2:        buildSBCLinhas(project.Units, "co2"),
 		CO2Chart:    co2Points,
 		EnergyChart: energyPoints,
 		SelectedIDs: []string{projectID.String()},

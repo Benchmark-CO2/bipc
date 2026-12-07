@@ -106,21 +106,10 @@
 			letter-spacing: -0.07px;
 		}
 
-		.bigNumber {
-			color: #187B8B;
-			font-feature-settings: 'calt' off;
-			font-family: "Roboto Flex";
-			font-size: 24px;
-			font-style: normal;
-			font-weight: 700;
-			line-height: normal;
-			letter-spacing: -0.24px;
-		}
-
 		/* chart  sources */
 
 		#chart-container {
-    		max-width: 650px;
+    		max-width: 750px;
 		}
 		.legend {
 			display: flex;
@@ -413,10 +402,6 @@
 		<div id="chart-container">
 			<svg id="SOURCES"></svg>
 			<div class="legend" id="legend"></div>
-		</div>
-		<div style="display: flex; flex-direction: column; align-items: center; gap: 2px; padding-left: 15px; margin-left: 15px; border-left: 1px solid #E4E4E7;">
-			<div class="bigNumber">{{.ReportData.SourcesTotal}}%</div>
-			<div class="text" style="color: #187B8B">de rastreabilidade</div>
 		</div>
 	</div>
 	
@@ -919,7 +904,7 @@
 		const data = {{.JSONData}};
 
 		function renderChartRastreabilidade(data, seletor = "#SOURCES") {
-			const width = 650;
+			const width = 750;
 			const barHeight = 12;
 			const height = barHeight;
 			
@@ -1516,85 +1501,97 @@
 		renderChartSBC(data.sbc2, "#SBC2");
 		
 		function renderStackedBar(config, seletor) {
-			const PALETA_PADRAO = [
-				"#177e89", "#e0766d", "#e9b44c", "#6a994e",
-				"#7b6d8d", "#3d5a80", "#c97b84", "#8d99ae"
-			];
-			const container = document.querySelector(seletor);
-			if (!container) throw new Error(`Elemento com seletor "${seletor}" não encontrado`);
+	const PALETA_PADRAO = [
+		"#177e89", "#e0766d", "#e9b44c", "#6a994e",
+		"#7b6d8d", "#3d5a80", "#c97b84", "#8d99ae"
+	];
+	const container = document.querySelector(seletor);
+	if (!container) throw new Error(`Elemento com seletor "${seletor}" não encontrado`);
 
-			const BAR_H = 12, BAR_Y = 6, AXIS_Y = BAR_Y + BAR_H + 8, PAD = 8, GAP = 1.5, BOTTOM = 12;
+	const BAR_H = 12, BAR_Y = 6, AXIS_Y = BAR_Y + BAR_H + 8, PAD = 8, GAP = 1.5, BOTTOM = 12;
 
-			const root = d3.select(container).classed("stkbar", true).html("");
-			const palette = config.palette?.length ? config.palette : PALETA_PADRAO;
-			const mats = config.materials
-				.filter(m => m.value > 0)
-				.map((m, i) => ({ ...m, color: m.color ?? palette[i % palette.length] }));
-			const total = d3.sum(mats, m => m.value);
-			const width = container.clientWidth;
-			const fmtPct = n => d3.format(".1f")(n).replace(".", ",");
+	const root = d3.select(container).classed("stkbar", true).html("");
+	const palette = config.palette?.length ? config.palette : PALETA_PADRAO;
+	const mats = config.materials
+		.filter(m => m.value > 0)
+		.map((m, i) => ({ ...m, color: m.color ?? palette[i % palette.length] }));
+	const total = d3.sum(mats, m => m.value);
+	const width = container.clientWidth;
+	const fmtPct = n => d3.format(".1f")(n).replace(".", ",");
 
-			// Escala dinâmica baseada no total, com 15% de folga
-			const domainMax = Math.max(total * 1.15, 1);
-			const x = d3.scaleLinear()
-				.domain([0, domainMax])
-				.range([PAD, width - PAD]);
-			x.nice(10);
+	// Escala: usa o domainMax recebido (fixo); se não vier, usa o total do próprio gráfico
+	const domainMax = Math.max(config.domainMax ?? total * 1.15, 1);
+	const x = d3.scaleLinear()
+		.domain([0, domainMax])
+		.range([PAD, width - PAD])
+		.nice(10);
 
-			// Título
-			root.append("h3")
-				.attr("class", "stkbar-title")
-				.text(config.percent != null ? `${config.title} (${Math.round(config.percent)}%)` : config.title);
+	// Título
+	root.append("h3")
+		.attr("class", "stkbar-title")
+		.text(config.percent != null ? `${config.title} (${Math.round(config.percent)}%)` : config.title);
 
-			// SVG
-			const svg = root.append("svg")
-				.attr("class", "stkbar-svg")
-				.attr("viewBox", `0 0 ${width} ${AXIS_Y + BOTTOM}`)
-				.attr("height", AXIS_Y + BOTTOM);
+	// SVG
+	const svg = root.append("svg")
+		.attr("class", "stkbar-svg")
+		.attr("viewBox", `0 0 ${width} ${AXIS_Y + BOTTOM}`)
+		.attr("height", AXIS_Y + BOTTOM);
 
-			const axis = d3.axisBottom(x).tickSize(3).tickSizeOuter(0);
-			axis.ticks(Math.max(2, Math.floor(width / 70)));
-			svg.append("g").attr("transform", `translate(0,${AXIS_Y})`).call(axis);
+	const axis = d3.axisBottom(x).tickSize(3).tickSizeOuter(0);
+	axis.ticks(Math.max(2, Math.floor(width / 70)));
+	svg.append("g").attr("transform", `translate(0,${AXIS_Y})`).call(axis);
 
-			// Segmentos empilhados
-			let acc = 0;
-			const segs = mats.map(m => ({ ...m, x0: acc, x1: (acc += m.value) }));
-			svg.selectAll("rect").data(segs).join("rect")
-				.attr("x", d => x(d.x0))
-				.attr("y", BAR_Y)
-				.attr("height", BAR_H)
-				.attr("width", d => Math.max(0, x(d.x1) - x(d.x0) - (d.x1 < total ? GAP : 0)))
-				.attr("rx", 2)
-				.attr("fill", d => d.color);
+	// Segmentos empilhados
+	let acc = 0;
+	const segs = mats.map(m => ({ ...m, x0: acc, x1: (acc += m.value) }));
+	svg.selectAll("rect").data(segs).join("rect")
+		.attr("x", d => x(d.x0))
+		.attr("y", BAR_Y)
+		.attr("height", BAR_H)
+		.attr("width", d => Math.max(0, x(d.x1) - x(d.x0) - (d.x1 < total ? GAP : 0)))
+		.attr("rx", 2)
+		.attr("fill", d => d.color);
 
-			// Legenda + unidade
-			const footer = root.append("div").attr("class", "stkbar-footer");
-			const items = footer.append("div").attr("class", "stkbar-legend")
-				.selectAll(".stkbar-legend-item").data(mats).join("div").attr("class", "stkbar-legend-item");
-				items.append("span").attr("class", "stkbar-swatch").style("background", d => d.color);
-				items.append("span").text(d => d.percent != null ? `${d.name} (${fmtPct(d.percent)}%)` : d.name);
-				footer.append("div").attr("class", "stkbar-unit").html(config.unit || "");
-		}
-		data.units.forEach((u, unitIndex) => {
-			const heading = document.createElement("h3");
-			heading.textContent = u.name;
-			document.getElementById("StackedBars").appendChild(heading);
+	// Legenda + unidade
+	const footer = root.append("div").attr("class", "stkbar-footer");
+	const items = footer.append("div").attr("class", "stkbar-legend")
+		.selectAll(".stkbar-legend-item").data(mats).join("div").attr("class", "stkbar-legend-item");
+	items.append("span").attr("class", "stkbar-swatch").style("background", d => d.color);
+	items.append("span").text(d => d.percent != null ? `${d.name} (${fmtPct(d.percent)}%)` : d.name);
+	footer.append("div").attr("class", "stkbar-unit").html(config.unit || "");
+}
 
-			u.tecnologies.forEach((t, technologyIndex) => {
-				const chartId = `stacked-bar-${unitIndex}-${technologyIndex}`;
-				const chart = document.createElement("div");
-				chart.id = chartId;
-				document.getElementById("StackedBars").appendChild(chart);
+// ---------- Cálculo do maior valor (escala fixa) ----------
+const totalOf = t => d3.sum(t.materials.filter(m => m.value > 0), m => m.value);
 
-				renderStackedBar({
-					title: t.name,
-					percent: t.percent,
-					unit: "Kg CO<sub>2</sub> / m²",
-					materials: t.materials
-				}, `#${chartId}`);
-			});
+const domainMax = d3.max(
+	data.units.flatMap(u => u.tecnologies),
+	totalOf
+) * 1.15; // 15% de folga
 
-		});
+// ---------- Renderização ----------
+const stackedBarsHost = document.getElementById("StackedBars");
+
+data.units.forEach((u, unitIndex) => {
+	const heading = document.createElement("h3");
+	heading.textContent = u.name;
+	stackedBarsHost.appendChild(heading);
+
+	u.tecnologies.forEach((t, technologyIndex) => {
+		const chartId = `stacked-bar-${unitIndex}-${technologyIndex}`;
+		const chart = document.createElement("div");
+		chart.id = chartId;
+		stackedBarsHost.appendChild(chart);
+
+		renderStackedBar({
+			title: t.name,
+			percent: t.percent,
+			unit: "Kg CO<sub>2</sub> / m²",
+			materials: t.materials,
+			domainMax
+		}, `#${chartId}`);
+	});
+});
 
 
 		window.chartsReady = true;
