@@ -10,6 +10,10 @@
 # export SMTP_USERNAME=
 # export SMTP_PASSWORD=
 # export SMTP_SENDER=
+#
+# export IFC_URL=
+# export IFC_SECRET=
+# export REPORT_SIGNING_SECRET=
 
 -include .envrc
 
