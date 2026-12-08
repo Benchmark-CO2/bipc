@@ -917,7 +917,7 @@
 					<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">
 						{{join .Roles ", "}}
 					</td>
-					<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{.CreaCau}}</td>
+					<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{if .CreaCau}}{{.CreaCau}}{{else}}—{{end}}</td>
 					<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{.Email}}</td>
 				</tr>
 			{{else}}
