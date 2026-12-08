@@ -64,7 +64,8 @@ func generateDocumentContent(templateFile string, templateName string, reportDat
 		return "", err
 	}
 
-	t := template.Must(template.New("").ParseFS(assets.TemplateFS, "templates/"+templateFile))
+	funcs := template.FuncMap{"join": strings.Join}
+	t := template.Must(template.New("").Funcs(funcs).ParseFS(assets.TemplateFS, "templates/"+templateFile))
 
 	var buf bytes.Buffer
 	err = t.ExecuteTemplate(&buf, templateName, struct {
@@ -145,6 +146,8 @@ type ReportData struct {
 	UserModulesTable  []UserModuleGroup
 
 	UnitsDetails []unitDetail
+
+	Collaborators []data.UserWithRoles
 }
 
 type SourceData struct {
@@ -892,6 +895,12 @@ func (app *application) screenshotHandler(w http.ResponseWriter, r *http.Request
 		}
 	}
 
+	collaborators, err := app.models.Roles.Collaborators(projectID)
+	if err != nil {
+		app.serverErrorResponse(w, r, err)
+		return
+	}
+
 	var reportData = ReportData{
 		ProjectWithUnits: project,
 
@@ -916,6 +925,8 @@ func (app *application) screenshotHandler(w http.ResponseWriter, r *http.Request
 
 		TableCarbonEnergy: buildTableCarbonEnergy(projectMaterialEmissions, totalUCArea),
 		UnitsDetails:      []unitDetail{},
+
+		Collaborators: collaborators.Collaborators,
 	}
 
 	unitsData, err := buildUnits(project.Units, app.models.Modules.GetUnitMaterialEmissionsByTechnology)

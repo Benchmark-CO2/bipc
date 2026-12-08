@@ -868,37 +868,63 @@
 			{{range .FloorsDetails}}
 				<h3 style="color: #187B8B; margin: 0;">{{.Name}}</h3>
 				<table style="border-collapse: collapse; width: 100%;">
-				<thead style="display: table-header-group;">
-					<tr style="background: #187B8B;">
-						<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">Tecnologia/material</th>
-						<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">CO₂  (kg/m²) min.</th>
-						<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">CO₂  (kg/m²) prov.*</th>
-						<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">CO₂  (kg/m²) máx.</th>
-						<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">Energia (mj/m²) min.</th>
-						<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">Energia (mj/m²) prov.</th>
-						<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">Energia (mj/m²) máx.</th>
-						<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">CUM ** (m³/m²)</th>
-					</tr>
-				</thead>
-				{{range .TableCarbonEnergy}}
-					<tr style="border-bottom: 1px solid #D4D4D8;">
-						<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{.Name}}</td>
-						<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{printf "%.2f" .Co2Min}}</td>
-						<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{printf "%.2f" .Co2Prov}}</td>
-						<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{printf "%.2f" .Co2Max}}</td>
-						<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{printf "%.2f" .EnergyMin}}</td>
-						<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{printf "%.2f" .EnergyProv}}</td>
-						<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{printf "%.2f" .EnergyMax}}</td>
-						<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{if .HasCum}}{{printf "%.2f" .Cum}}{{else}}—{{end}}</td>
-					</tr>
-				{{else}}
-					<tr><td style="padding: 5px 0; color: #121F21; font-size: 10px; font-weight: 400; text-align: center;" colspan="8">Nenhum dado encontrado</td></tr>
-				{{end}}
-			</table>
-				
+					<thead style="display: table-header-group;">
+						<tr style="background: #187B8B;">
+							<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">Tecnologia/material</th>
+							<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">CO₂  (kg/m²) min.</th>
+							<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">CO₂  (kg/m²) prov.*</th>
+							<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">CO₂  (kg/m²) máx.</th>
+							<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">Energia (mj/m²) min.</th>
+							<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">Energia (mj/m²) prov.</th>
+							<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">Energia (mj/m²) máx.</th>
+							<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">CUM ** (m³/m²)</th>
+						</tr>
+					</thead>
+					{{range .TableCarbonEnergy}}
+						<tr style="border-bottom: 1px solid #D4D4D8;">
+							<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{.Name}}</td>
+							<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{printf "%.2f" .Co2Min}}</td>
+							<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{printf "%.2f" .Co2Prov}}</td>
+							<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{printf "%.2f" .Co2Max}}</td>
+							<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{printf "%.2f" .EnergyMin}}</td>
+							<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{printf "%.2f" .EnergyProv}}</td>
+							<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{printf "%.2f" .EnergyMax}}</td>
+							<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{if .HasCum}}{{printf "%.2f" .Cum}}{{else}}—{{end}}</td>
+						</tr>
+					{{else}}
+						<tr><td style="padding: 5px 0; color: #121F21; font-size: 10px; font-weight: 400; text-align: center;" colspan="8">Nenhum dado encontrado</td></tr>
+					{{end}}
+				</table>
+			{{end}}
 		{{end}}
-		{{end}}
-	</div> 
+	</div>
+
+	<div style="margin: 15px 0; display: flex; padding: 10px; flex-direction: column; align-items: flex-start; gap: 7.5px; align-self: stretch; border-radius: 8px; border: 1px solid #E4E4E7;">
+		<h2 style="margin: 0;">Equipe</h2>
+
+		<table style="border-collapse: collapse; width: 100%;">
+			<thead style="display: table-header-group;">
+				<tr style="background: #187B8B;">
+					<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">Nome</th>
+					<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">Área</th>
+					<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">Registro CAU / CREA</th>
+					<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">E-mail</th>
+				</tr>
+			</thead>
+			{{range .ReportData.Collaborators}}
+				<tr style="border-bottom: 1px solid #D4D4D8;">
+					<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{.Name}}</td>
+					<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">
+						{{join .Roles ", "}}
+					</td>
+					<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{.CreaCau}}</td>
+					<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{.Email}}</td>
+				</tr>
+			{{else}}
+    			<tr><td style="padding: 5px 0; color: #121F21; font-size: 10px; font-weight: 400; text-align: center;" colspan="8">Nenhum dado encontrado</td></tr>
+			{{end}}
+		</table>
+	</div>
 	
 	<script>
 		window.chartsReady = false;
