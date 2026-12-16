@@ -1,4 +1,10 @@
-export type TUnknownModuleCategory = "fundação" | "estrutura" | "vedações";
+export type TUnknownModuleCategory =
+  | "fundação"
+  | "estrutura"
+  | "vedação"
+  | "cobertura"
+  | "revestimento/acabamento"
+  | "instalações";
 
 export interface TUnknownModuleMaterial {
   name: string;
@@ -9,7 +15,7 @@ export interface TUnknownModuleMaterial {
 export interface TUnknownModule {
   id: string;
   user_id: string;
-  category: TUnknownModuleCategory;
+  categories: TUnknownModuleCategory[];
   name: string;
   description?: string;
   references?: string[];
@@ -22,6 +28,7 @@ export interface TUnknownModuleOccurrence {
   option_id: string;
   unknown_module_id: string;
   user_id: string;
+  floor_ids: string[];
   materials: TUnknownModuleMaterial[];
   created_at?: string;
   updated_at?: string;
@@ -29,15 +36,17 @@ export interface TUnknownModuleOccurrence {
 }
 
 export interface CreateUnknownModulePayload {
-  category: TUnknownModuleCategory;
+  categories: TUnknownModuleCategory[];
   name: string;
   description?: string;
   references?: string[];
+  floor_ids?: string[];
   materials: TUnknownModuleMaterial[];
 }
 
 export interface ApplyUnknownModulePayload {
   unknown_module_id: string;
+  floor_ids?: string[];
   materials: TUnknownModuleMaterial[];
 }
 

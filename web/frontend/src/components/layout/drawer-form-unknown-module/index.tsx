@@ -10,7 +10,7 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { cn } from "@/lib/utils";
 import { TTowerFloorCategory } from "@/types/units";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Layers, Loader2, Trash2, X } from "lucide-react";
+import { ChevronsUpDown, Layers, Loader2, Trash2, X } from "lucide-react";
 import {
   useEffect,
   useImperativeHandle,
@@ -20,6 +20,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Drawer,
   DrawerContent,
@@ -29,6 +30,11 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -41,7 +47,17 @@ import { Textarea } from "@/components/ui/textarea";
 
 export const NEW_TECHNOLOGY_VALUE = "unknown_module";
 
-const CATEGORIES = ["fundação", "estrutura", "vedações"] as const;
+const CATEGORIES = [
+  "fundação",
+  "estrutura",
+  "vedação",
+  "cobertura",
+  "revestimento/acabamento",
+  "instalações",
+] as const;
+
+const capitalize = (value: string): string =>
+  value.charAt(0).toUpperCase() + value.slice(1);
 
 const UNITS: readonly { value: string; label: string }[] = [
   { value: "kg", label: "kg" },
@@ -95,6 +111,7 @@ interface TechnologyFieldsProps extends UnknownModuleFormProps {
   isNewTechnology: boolean;
   selectedType: TUnknownModule | null;
   hasReferenceSection: boolean;
+  selectedFloors: string[];
 }
 
 const newId = (): string =>
@@ -122,6 +139,7 @@ function TechnologyFields({
   isNewTechnology,
   selectedType,
   hasReferenceSection,
+  selectedFloors,
   footerState,
   onSuccess,
   ref,
@@ -129,13 +147,14 @@ function TechnologyFields({
   const queryClient = useQueryClient();
 
   const [techName, setTechName] = useState("");
-  const [techCategory, setTechCategory] = useState<string>("estrutura");
+  const [techCategories, setTechCategories] = useState<string[]>([]);
   const [techDescription, setTechDescription] = useState("");
   const [references, setReferences] = useState<ReferenceItem[]>([]);
   const [materials, setMaterials] = useState<MaterialItem[]>(() => [
     { id: newId(), name: "", quantity: "", unit: "" },
   ]);
   const [showErrors, setShowErrors] = useState(false);
+  const [categoryOpen, setCategoryOpen] = useState(false);
 
   const addReference = () =>
     setReferences((prev) => [...prev, { id: newId(), url: "" }]);
@@ -173,7 +192,10 @@ function TechnologyFields({
       }));
 
   const isSubmitDisabled =
-    (isNewTechnology && techName.trim().length === 0) || !unitId || !optionId;
+    (isNewTechnology &&
+      (techName.trim().length === 0 || techCategories.length === 0)) ||
+    !unitId ||
+    !optionId;
 
   const { mutate, isPending } = useMutation({
     mutationFn: async () => {
@@ -184,12 +206,13 @@ function TechnologyFields({
       }
       if (isNewTechnology) {
         const payload: CreateUnknownModulePayload = {
-          category: techCategory as CreateUnknownModulePayload["category"],
+          categories: techCategories as CreateUnknownModulePayload["categories"],
           name: techName.trim(),
           description: techDescription.trim() || undefined,
           references: references
             .map((r) => r.url.trim())
             .filter((url) => url.length > 0),
+          floor_ids: selectedFloors,
           materials: cleanMaterials(),
         };
         return postUnknownModule(projectId, unitId, optionId, payload);
@@ -199,6 +222,7 @@ function TechnologyFields({
       }
       const payload: ApplyUnknownModulePayload = {
         unknown_module_id: selectedType.id,
+        floor_ids: selectedFloors,
         materials: cleanMaterials(),
       };
       return postUnknownModule(projectId, unitId, optionId, payload);
@@ -246,10 +270,14 @@ function TechnologyFields({
           toast.error("Informe o nome da tecnologia.");
           return;
         }
+        if (isNewTechnology && techCategories.length === 0) {
+          toast.error("Selecione ao menos uma categoria.");
+          return;
+        }
         mutate();
       },
     }),
-    [unitId, optionId, isNewTechnology, techName, mutate],
+    [unitId, optionId, isNewTechnology, techName, techCategories, mutate],
   );
 
   useEffect(() => {
@@ -270,6 +298,11 @@ function TechnologyFields({
       {isNewTechnology && (
         <div className="space-y-1.5">
           <label className="text-sm text-gray-500">Nome da tecnologia</label>
+          <p className="text-xs text-gray-400">
+            (indique nome para identificar a tecnologia, caso queira
+            especificar componentes ou família, especifique na descrição, link
+            de referência e adicione-os no item &apos;Materiais&apos;)
+          </p>
           <Input
             value={techName}
             onChange={(e) => {
@@ -292,31 +325,69 @@ function TechnologyFields({
         </div>
       )}
 
-      {/* Categoria */}
+      {/* Categoria (múltipla escolha) */}
       <div className="space-y-1.5">
         <label className="text-sm text-gray-500">Categoria</label>
-        <Select
-          value={
-            isNewTechnology
-              ? techCategory
-              : (selectedType?.category ?? techCategory)
-          }
-          onValueChange={(value) => {
-            if (isNewTechnology) setTechCategory(value);
-          }}
-          disabled={!isNewTechnology}
-        >
-          <SelectTrigger className="w-full" style={{ height: 44 }}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {CATEGORIES.map((cat) => (
-              <SelectItem key={cat} value={cat}>
-                {cat.charAt(0).toUpperCase() + cat.slice(1)}
-              </SelectItem>
+        {isNewTechnology ? (
+          <Popover open={categoryOpen} onOpenChange={setCategoryOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full h-11 justify-between font-normal px-3"
+              >
+                <span
+                  className={cn(
+                    "truncate text-left",
+                    techCategories.length === 0 && "text-gray-400",
+                  )}
+                >
+                  {techCategories.length > 0
+                    ? techCategories.map(capitalize).join(", ")
+                    : "Selecione as categorias"}
+                </span>
+                <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              className="w-[--radix-popover-trigger-width] p-1"
+            >
+              {CATEGORIES.map((cat) => {
+                const checked = techCategories.includes(cat);
+                return (
+                  <label
+                    key={cat}
+                    className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm cursor-pointer hover:bg-accent"
+                  >
+                    <Checkbox
+                      checked={checked}
+                      onCheckedChange={(value) =>
+                        setTechCategories((prev) =>
+                          value
+                            ? [...prev, cat]
+                            : prev.filter((c) => c !== cat),
+                        )
+                      }
+                    />
+                    <span className="text-gray-700">{capitalize(cat)}</span>
+                  </label>
+                );
+              })}
+            </PopoverContent>
+          </Popover>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {(selectedType?.categories ?? []).map((cat) => (
+              <span
+                key={cat}
+                className="rounded-md border border-gray-200 bg-gray-50 px-2 py-1 text-xs text-gray-700"
+              >
+                {capitalize(cat)}
+              </span>
             ))}
-          </SelectContent>
-        </Select>
+          </div>
+        )}
       </div>
 
       {/* Descrição */}
@@ -507,6 +578,8 @@ export function UnknownModuleForm({
   const [internalTechnologyId, setInternalTechnologyId] =
     useState<string>(NEW_TECHNOLOGY_VALUE);
 
+  const [selectedFloors, setSelectedFloors] = useState<string[]>([]);
+
   const selectedTechnologyId = technologyId ?? internalTechnologyId;
 
   const { data: typesData } = useQuery({
@@ -532,7 +605,7 @@ export function UnknownModuleForm({
 
   return (
     <div className="flex gap-6 w-full h-full max-sm:flex-col max-sm:min-h-0">
-      {/* Painel esquerdo — Pavimentos (mesmo visual do módulo, seleção desativada) */}
+      {/* Painel esquerdo — Pavimentos (mesmo visual do módulo) */}
       <div
         className={cn("h-full overflow-y-auto", {
           "shrink-0": !isMobile,
@@ -546,9 +619,11 @@ export function UnknownModuleForm({
           })}
         >
           <BuildingVisualizer
+            key={`unknown-building-${floors?.length || 0}-${JSON.stringify(selectedFloors)}`}
             towerFloors={floors || []}
-            isSelectable={false}
-            selectedFloorIds={[]}
+            isSelectable={(floors?.length ?? 0) > 0}
+            selectedFloorIds={selectedFloors}
+            onCheckFloorId={setSelectedFloors}
             complete={true}
           />
         </div>
@@ -608,6 +683,7 @@ export function UnknownModuleForm({
             isNewTechnology={isNewTechnology}
             selectedType={selectedType}
             hasReferenceSection={hasReferenceSection}
+            selectedFloors={selectedFloors}
             footerState={footerState}
             onSuccess={onSuccess}
           />

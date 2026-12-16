@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	unknownModuleCategories        = []string{"fundação", "estrutura", "vedações"}
+	unknownModuleCategories        = []string{"fundação", "estrutura", "vedação", "cobertura", "revestimento/acabamento", "instalações"}
 	unknownModuleUnits             = []string{"kg", "m2", "m3", "m", "other"}
 	ErrInvalidUnknownModuleID      = errors.New("unknown_module_id does not exist or is invalid")
 	ErrUnknownModuleAlreadyApplied = errors.New("this module type is already applied to the option")
@@ -31,7 +31,7 @@ type OccurrenceMaterial struct {
 type UnknownModule struct {
 	ID          uuid.UUID `json:"id"`
 	UserID      uuid.UUID `json:"user_id"`
-	Category    string    `json:"category"`
+	Categories  []string  `json:"categories"`
 	Name        string    `json:"name"`
 	Description string    `json:"description,omitempty"`
 	References  []string  `json:"references,omitempty"`
@@ -45,6 +45,7 @@ type UnknownModuleOccurrence struct {
 	UnknownModuleID uuid.UUID            `json:"unknown_module_id"`
 	UnknownModule   *UnknownModule       `json:"unknown_module,omitempty"`
 	UserID          uuid.UUID            `json:"user_id"`
+	FloorIDs        []uuid.UUID          `json:"floor_ids"`
 	Materials       []OccurrenceMaterial `json:"materials"`
 	CreatedAt       time.Time            `json:"created_at"`
 	UpdatedAt       time.Time            `json:"updated_at"`
@@ -58,8 +59,12 @@ type UnknownModuleModel struct {
 // type. Materials are not part of the type: each occurrence stores its own
 // material snapshot with quantities. The creator is enforced by the caller.
 func ValidateUnknownModule(v *validator.Validator, module *UnknownModule) {
-	v.Check(validator.PermittedValue(module.Category, unknownModuleCategories...),
-		"category", "must be one of: "+strings.Join(unknownModuleCategories, ", "))
+	v.Check(len(module.Categories) > 0, "categories", "must contain at least one category")
+	v.Check(validator.Unique(module.Categories), "categories", "must not contain duplicates")
+	for i, category := range module.Categories {
+		v.Check(validator.PermittedValue(category, unknownModuleCategories...),
+			fmt.Sprintf("categories[%d]", i), "must be one of: "+strings.Join(unknownModuleCategories, ", "))
+	}
 
 	v.Check(module.Name != "", "name", "must be provided")
 	v.Check(len(module.Name) <= 200, "name", "must not be more than 200 bytes long")
@@ -85,9 +90,11 @@ func materialNameSet(materials []OccurrenceMaterial) bool {
 }
 
 // ValidateUnknownModuleOccurrence validates the occurrence-level data: the
-// materials of the occurrence (name, unit and per-occurrence quantity).
+// floors (pavimentos) the module relates to and the materials of the
+// occurrence (name, unit and per-occurrence quantity).
 func ValidateUnknownModuleOccurrence(v *validator.Validator, occurrence *UnknownModuleOccurrence) {
 	v.Check(occurrence.UnknownModuleID != uuid.Nil, "unknown_module_id", "must be provided")
+	v.Check(validator.Unique(occurrence.FloorIDs), "floor_ids", "must not contain duplicates")
 	v.Check(materialNameSet(occurrence.Materials), "materials", "must not contain duplicate names")
 
 	for i, material := range occurrence.Materials {
@@ -109,14 +116,18 @@ func (m UnknownModuleModel) insertTypeTx(tx *sql.Tx, ctx context.Context, module
 	if err != nil {
 		return err
 	}
+	categoriesBytes, err := json.Marshal(module.Categories)
+	if err != nil {
+		return err
+	}
 
 	query := `
-		INSERT INTO unknown_module (id, user_id, category, name, description, "references")
+		INSERT INTO unknown_module (id, user_id, categories, name, description, "references")
 		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING created_at, updated_at`
 
 	err = tx.QueryRowContext(ctx, query,
-		module.ID, module.UserID, module.Category, module.Name, module.Description, referencesBytes,
+		module.ID, module.UserID, categoriesBytes, module.Name, module.Description, referencesBytes,
 	).Scan(&module.CreatedAt, &module.UpdatedAt)
 	if err != nil {
 		return err
@@ -153,14 +164,21 @@ func (m UnknownModuleModel) insertOccurrenceTx(tx *sql.Tx, ctx context.Context, 
 	if err != nil {
 		return err
 	}
+	if occurrence.FloorIDs == nil {
+		occurrence.FloorIDs = []uuid.UUID{}
+	}
+	floorIDsBytes, err := json.Marshal(occurrence.FloorIDs)
+	if err != nil {
+		return err
+	}
 
 	query := `
-		INSERT INTO unknown_module_occurrence (id, option_id, unknown_module_id, user_id, materials)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO unknown_module_occurrence (id, option_id, unknown_module_id, user_id, floor_ids, materials)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING created_at, updated_at`
 
 	err = tx.QueryRowContext(ctx, query,
-		occurrence.ID, occurrence.OptionID, occurrence.UnknownModuleID, occurrence.UserID, materialsBytes,
+		occurrence.ID, occurrence.OptionID, occurrence.UnknownModuleID, occurrence.UserID, floorIDsBytes, materialsBytes,
 	).Scan(&occurrence.CreatedAt, &occurrence.UpdatedAt)
 	if err != nil {
 		return err
@@ -220,12 +238,12 @@ func (m UnknownModuleModel) DeleteOccurrence(id, optionID uuid.UUID) error {
 
 func scanUnknownModuleRow(rows *sql.Rows) (*UnknownModule, error) {
 	var module UnknownModule
-	var referencesBytes []byte
+	var categoriesBytes, referencesBytes []byte
 
 	err := rows.Scan(
 		&module.ID,
 		&module.UserID,
-		&module.Category,
+		&categoriesBytes,
 		&module.Name,
 		&module.Description,
 		&referencesBytes,
@@ -236,6 +254,9 @@ func scanUnknownModuleRow(rows *sql.Rows) (*UnknownModule, error) {
 		return nil, err
 	}
 
+	if err := json.Unmarshal(categoriesBytes, &module.Categories); err != nil {
+		return nil, err
+	}
 	if err := json.Unmarshal(referencesBytes, &module.References); err != nil {
 		return nil, err
 	}
@@ -248,15 +269,15 @@ func (m UnknownModuleModel) GetByID(id uuid.UUID) (*UnknownModule, error) {
 	defer cancel()
 
 	var module UnknownModule
-	var referencesBytes []byte
+	var categoriesBytes, referencesBytes []byte
 
 	err := m.DB.QueryRowContext(ctx, `
-		SELECT id, user_id, category, name, description, "references", created_at, updated_at
+		SELECT id, user_id, categories, name, description, "references", created_at, updated_at
 		FROM unknown_module
 		WHERE id = $1`, id).Scan(
 		&module.ID,
 		&module.UserID,
-		&module.Category,
+		&categoriesBytes,
 		&module.Name,
 		&module.Description,
 		&referencesBytes,
@@ -272,6 +293,9 @@ func (m UnknownModuleModel) GetByID(id uuid.UUID) (*UnknownModule, error) {
 		}
 	}
 
+	if err := json.Unmarshal(categoriesBytes, &module.Categories); err != nil {
+		return nil, err
+	}
 	if err := json.Unmarshal(referencesBytes, &module.References); err != nil {
 		return nil, err
 	}
@@ -286,7 +310,7 @@ func (m UnknownModuleModel) ListByUser(userID uuid.UUID) ([]*UnknownModule, erro
 	defer cancel()
 
 	rows, err := m.DB.QueryContext(ctx, `
-		SELECT id, user_id, category, name, description, "references", created_at, updated_at
+		SELECT id, user_id, categories, name, description, "references", created_at, updated_at
 		FROM unknown_module
 		WHERE user_id = $1
 		ORDER BY created_at, id`, userID)
@@ -318,8 +342,8 @@ func (m UnknownModuleModel) ListByUser(userID uuid.UUID) ([]*UnknownModule, erro
 func getUnknownModulesByOption(ctx context.Context, db *sql.DB, optionID uuid.UUID) ([]*UnknownModuleOccurrence, error) {
 	query := `
 		SELECT
-			uo.id, uo.option_id, uo.unknown_module_id, uo.user_id, uo.materials, uo.created_at, uo.updated_at,
-			um.id, um.user_id, um.category, um.name, um.description, um.references, um.created_at, um.updated_at
+			uo.id, uo.option_id, uo.unknown_module_id, uo.user_id, uo.floor_ids, uo.materials, uo.created_at, uo.updated_at,
+			um.id, um.user_id, um.categories, um.name, um.description, um.references, um.created_at, um.updated_at
 		FROM unknown_module_occurrence uo
 		JOIN unknown_module um ON um.id = uo.unknown_module_id
 		WHERE uo.option_id = $1
@@ -341,8 +365,8 @@ func getUnknownModulesByOption(ctx context.Context, db *sql.DB, optionID uuid.UU
 func getUnknownModulesByProject(ctx context.Context, db *sql.DB, projectID uuid.UUID) ([]*UnknownModuleOccurrence, error) {
 	query := `
 		SELECT
-			uo.id, uo.option_id, uo.unknown_module_id, uo.user_id, uo.materials, uo.created_at, uo.updated_at,
-			um.id, um.user_id, um.category, um.name, um.description, um.references, um.created_at, um.updated_at
+			uo.id, uo.option_id, uo.unknown_module_id, uo.user_id, uo.floor_ids, uo.materials, uo.created_at, uo.updated_at,
+			um.id, um.user_id, um.categories, um.name, um.description, um.references, um.created_at, um.updated_at
 		FROM unknown_module_occurrence uo
 		JOIN unknown_module um ON um.id = uo.unknown_module_id
 		JOIN options opt ON opt.id = uo.option_id
@@ -366,21 +390,22 @@ func scanUnknownModuleOccurrences(rows *sql.Rows) ([]*UnknownModuleOccurrence, e
 	var occurrences = []*UnknownModuleOccurrence{}
 	for rows.Next() {
 		var occurrence UnknownModuleOccurrence
-		var materialsBytes []byte
+		var materialsBytes, floorIDsBytes []byte
 		var module UnknownModule
-		var referencesBytes []byte
+		var categoriesBytes, referencesBytes []byte
 
 		err := rows.Scan(
 			&occurrence.ID,
 			&occurrence.OptionID,
 			&occurrence.UnknownModuleID,
 			&occurrence.UserID,
+			&floorIDsBytes,
 			&materialsBytes,
 			&occurrence.CreatedAt,
 			&occurrence.UpdatedAt,
 			&module.ID,
 			&module.UserID,
-			&module.Category,
+			&categoriesBytes,
 			&module.Name,
 			&module.Description,
 			&referencesBytes,
@@ -391,7 +416,13 @@ func scanUnknownModuleOccurrences(rows *sql.Rows) ([]*UnknownModuleOccurrence, e
 			return nil, err
 		}
 
+		if err := json.Unmarshal(floorIDsBytes, &occurrence.FloorIDs); err != nil {
+			return nil, err
+		}
 		if err := json.Unmarshal(materialsBytes, &occurrence.Materials); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(categoriesBytes, &module.Categories); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(referencesBytes, &module.References); err != nil {

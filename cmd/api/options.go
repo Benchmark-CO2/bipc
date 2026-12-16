@@ -10,6 +10,19 @@ import (
 	"github.com/google/uuid"
 )
 
+// remapFloorID translates a floor id from the original unit to the equivalent
+// floor id of the new unit using the index mappings used when duplicating
+// units. It reports whether the floor could be mapped.
+func remapFloorID(floorID uuid.UUID, oldIndexToID, newIndexToID map[int]uuid.UUID) (uuid.UUID, bool) {
+	for idx, oldID := range oldIndexToID {
+		if oldID == floorID {
+			newID, exists := newIndexToID[idx]
+			return newID, exists
+		}
+	}
+	return uuid.Nil, false
+}
+
 // duplicateOption creates a copy of an option with all its modules and optional customizations.
 // Parameters:
 //   - originalOption: the source option to duplicate
@@ -101,11 +114,26 @@ func (app *application) duplicateOption(
 			return nil, err
 		}
 
+		// Remap the occurrence floors to the new unit when duplicating across
+		// units, mirroring how conventional modules remap their floor IDs by
+		// index. Without a mapping the floors are preserved.
+		floorIDs := occurrence.FloorIDs
+		if oldFloorIndexToID != nil && newFloorIndexToID != nil {
+			remapped := make([]uuid.UUID, 0, len(occurrence.FloorIDs))
+			for _, oldFloorID := range occurrence.FloorIDs {
+				if newFloorID, ok := remapFloorID(oldFloorID, oldFloorIndexToID, newFloorIndexToID); ok {
+					remapped = append(remapped, newFloorID)
+				}
+			}
+			floorIDs = remapped
+		}
+
 		newOccurrence := &data.UnknownModuleOccurrence{
 			ID:              newOccurrenceID,
 			OptionID:        newOptionID,
 			UnknownModuleID: occurrence.UnknownModuleID,
 			UserID:          occurrence.UserID,
+			FloorIDs:        floorIDs,
 			Materials:       occurrence.Materials,
 		}
 
