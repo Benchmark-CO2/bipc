@@ -214,12 +214,12 @@
 		.stkbar .stkbar-title { font-size: 8px; font-weight: 700; }
 		.stkbar .stkbar-svg { display: block; width: 100%; overflow: visible; }
 		.stkbar .stkbar-svg .domain, .stkbar .stkbar-svg .tick line { stroke: #9aa0a6; }
-		.stkbar .stkbar-svg .tick text { font-family: "Courier New", monospace; font-size: 4px; font-weight: 700; fill: #17252a; }
+		.stkbar .stkbar-svg .tick text { font-family: "Courier New", monospace; font-weight: 700; fill: #17252a; }
 		.stkbar .stkbar-footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
 		.stkbar .stkbar-legend { display: flex; flex-wrap: wrap; gap: 8px 28px; }
 		.stkbar .stkbar-legend-item { display: flex; align-items: center; gap: 8px; font-size: 6px; }
 		.stkbar .stkbar-swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
-		.stkbar .stkbar-unit { font-size: 12px; font-style: italic; font-weight: 600; color: #8a8f94; }
+		.stkbar .stkbar-unit { font-size: 9px; font-style: italic; font-weight: 600; color: #8a8f94; }
 	</style>
 </head>
 <body>
@@ -788,7 +788,7 @@
 		<table style="border-collapse: collapse; width: 100%;">
 			<thead style="display: table-header-group;">
 				<tr style="background: #187B8B;">
-					<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">Tecnologia/material</th>
+					<th style="padding: 5px 8px; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">Tecnologia/material</th>
 					<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">CO₂  (kg/m²) min.</th>
 					<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">CO₂  (kg/m²) prov.*</th>
 					<th style="padding: 5px 0; color: #FBFEFE; font-size: 7px; font-weight: 700; text-align: left;">CO₂  (kg/m²) máx.</th>
@@ -800,7 +800,7 @@
 			</thead>
 			{{range .ReportData.TableCarbonEnergy}}
 				<tr style="border-bottom: 1px solid #D4D4D8;">
-					<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{.Name}}</td>
+					<td class="{{.Type}}" style="padding: 5px 8px; color: #121F21; font-size: 7px; font-weight: 400;">{{.Name}}</td>
 					<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{printf "%.2f" .Co2Min}}</td>
 					<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{printf "%.2f" .Co2Prov}}</td>
 					<td class="{{.Type}}" style="padding: 5px 0; color: #121F21; font-size: 7px; font-weight: 400;">{{printf "%.2f" .Co2Max}}</td>
@@ -1557,7 +1557,9 @@
 	const container = document.querySelector(seletor);
 	if (!container) throw new Error(`Elemento com seletor "${seletor}" não encontrado`);
 
-	const BAR_H = 12, BAR_Y = 6, AXIS_Y = BAR_Y + BAR_H + 8, PAD = 8, GAP = 1.5, BOTTOM = 12;
+	const AXIS_FONT = 11;                       // <- tamanho do texto da escala (px)
+	const BAR_H = 12, BAR_Y = 6, AXIS_Y = BAR_Y + BAR_H + 8, PAD = 12, GAP = 1.5;
+	const BOTTOM = AXIS_FONT + 10;              // <- espaço p/ o texto não ser cortado
 
 	const root = d3.select(container).classed("stkbar", true).html("");
 	const palette = config.palette?.length ? config.palette : PALETA_PADRAO;
@@ -1568,29 +1570,31 @@
 	const width = container.clientWidth;
 	const fmtPct = n => d3.format(".1f")(n).replace(".", ",");
 
-	// Escala: usa o domainMax recebido (fixo); se não vier, usa o total do próprio gráfico
 	const domainMax = Math.max(config.domainMax ?? total * 1.15, 1);
 	const x = d3.scaleLinear()
 		.domain([0, domainMax])
 		.range([PAD, width - PAD])
 		.nice(10);
 
-	// Título
 	root.append("h3")
 		.attr("class", "stkbar-title")
 		.text(config.percent != null ? `${config.title} (${Math.round(config.percent)}%)` : config.title);
 
-	// SVG
 	const svg = root.append("svg")
 		.attr("class", "stkbar-svg")
 		.attr("viewBox", `0 0 ${width} ${AXIS_Y + BOTTOM}`)
 		.attr("height", AXIS_Y + BOTTOM);
 
-	const axis = d3.axisBottom(x).tickSize(3).tickSizeOuter(0);
-	axis.ticks(Math.max(2, Math.floor(width / 70)));
-	svg.append("g").attr("transform", `translate(0,${AXIS_Y})`).call(axis);
+	const axis = d3.axisBottom(x).tickSize(4).tickSizeOuter(0);
+	axis.ticks(Math.max(2, Math.floor(width / 80)));   // um pouco menos ticks, pois o texto ficou maior
 
-	// Segmentos empilhados
+	svg.append("g")
+		.attr("transform", `translate(0,${AXIS_Y})`)
+		.call(axis)
+		.call(g => g.selectAll("text")
+			.style("font-size", `${AXIS_FONT}px`)
+			.attr("dy", "0.9em"));                         // afasta levemente o texto do traço
+
 	let acc = 0;
 	const segs = mats.map(m => ({ ...m, x0: acc, x1: (acc += m.value) }));
 	svg.selectAll("rect").data(segs).join("rect")
@@ -1601,7 +1605,6 @@
 		.attr("rx", 2)
 		.attr("fill", d => d.color);
 
-	// Legenda + unidade
 	const footer = root.append("div").attr("class", "stkbar-footer");
 	const items = footer.append("div").attr("class", "stkbar-legend")
 		.selectAll(".stkbar-legend-item").data(mats).join("div").attr("class", "stkbar-legend-item");
