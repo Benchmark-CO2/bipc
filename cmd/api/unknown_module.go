@@ -16,17 +16,18 @@ type unknownModuleMaterialPayload struct {
 }
 
 type unknownModuleCreatePayload struct {
-	Category        string                         `json:"category"`
+	Categories      []string                       `json:"categories"`
 	Name            string                         `json:"name"`
 	Description     string                         `json:"description,omitempty"`
 	References      []string                       `json:"references,omitempty"`
+	FloorIDs        []uuid.UUID                    `json:"floor_ids,omitempty"`
 	UnknownModuleID uuid.UUID                      `json:"unknown_module_id,omitzero"`
 	Materials       []unknownModuleMaterialPayload `json:"materials"`
 }
 
 // buildOccurrence builds the occurrence for the given type and option, using
-// the material quantities sent by the client.
-func buildUnknownModuleOccurrence(optionID uuid.UUID, moduleType *data.UnknownModule, userID uuid.UUID, materials []unknownModuleMaterialPayload) (*data.UnknownModuleOccurrence, error) {
+// the floors and material quantities sent by the client.
+func buildUnknownModuleOccurrence(optionID uuid.UUID, moduleType *data.UnknownModule, userID uuid.UUID, floorIDs []uuid.UUID, materials []unknownModuleMaterialPayload) (*data.UnknownModuleOccurrence, error) {
 	occurrenceMaterials := make([]data.OccurrenceMaterial, 0, len(materials))
 	for _, material := range materials {
 		occurrenceMaterials = append(occurrenceMaterials, data.OccurrenceMaterial{
@@ -34,6 +35,10 @@ func buildUnknownModuleOccurrence(optionID uuid.UUID, moduleType *data.UnknownMo
 			Unit:     material.Unit,
 			Quantity: material.Quantity,
 		})
+	}
+
+	if floorIDs == nil {
+		floorIDs = []uuid.UUID{}
 	}
 
 	occurrenceID, err := uuid.NewV7()
@@ -46,8 +51,40 @@ func buildUnknownModuleOccurrence(optionID uuid.UUID, moduleType *data.UnknownMo
 		OptionID:        optionID,
 		UnknownModuleID: moduleType.ID,
 		UserID:          userID,
+		FloorIDs:        floorIDs,
 		Materials:       occurrenceMaterials,
 	}, nil
+}
+
+// validateFloors ensures every floor_id referenced by the occurrence belongs
+// to the unit that owns the option. Floors are only meaningful for tower
+// units; a floor_id that does not belong to the unit is rejected. When no
+// floor is referenced, no lookup is performed.
+func (app *application) validateFloors(unitID uuid.UUID, floorIDs []uuid.UUID) error {
+	if len(floorIDs) == 0 {
+		return nil
+	}
+
+	unit, err := app.models.Units.GetByID(unitID)
+	if err != nil {
+		return err
+	}
+
+	validFloors := make(map[uuid.UUID]struct{}, len(unit.Floors))
+	for _, floor := range unit.Floors {
+		validFloors[floor.ID] = struct{}{}
+	}
+
+	for _, floorID := range floorIDs {
+		if floorID == uuid.Nil {
+			return data.ErrInvalidFloorID
+		}
+		if _, ok := validFloors[floorID]; !ok {
+			return data.ErrInvalidFloorID
+		}
+	}
+
+	return nil
 }
 
 // createUnknownModuleHandler either creates a custom module type (global to
@@ -64,10 +101,26 @@ func (app *application) createUnknownModuleHandler(w http.ResponseWriter, r *htt
 		return
 	}
 
+	unitID, err := app.readUUIDParam(r, "unitID")
+	if err != nil {
+		app.notFoundResponse(w, r)
+		return
+	}
+
 	var payload unknownModuleCreatePayload
 	err = app.readJSON(w, r, &payload)
 	if err != nil {
 		app.badRequestResponse(w, r, err)
+		return
+	}
+
+	if err := app.validateFloors(unitID, payload.FloorIDs); err != nil {
+		switch {
+		case errors.Is(err, data.ErrInvalidFloorID), errors.Is(err, data.ErrRecordNotFound):
+			app.unprocessableEntityResponse(w, r, data.ErrInvalidFloorID)
+		default:
+			app.serverErrorResponse(w, r, err)
+		}
 		return
 	}
 
@@ -95,7 +148,7 @@ func (app *application) createUnknownModuleHandler(w http.ResponseWriter, r *htt
 	} else {
 		moduleType = &data.UnknownModule{
 			UserID:      user.ID,
-			Category:    payload.Category,
+			Categories:  payload.Categories,
 			Name:        payload.Name,
 			Description: payload.Description,
 			References:  payload.References,
@@ -128,7 +181,7 @@ func (app *application) createUnknownModuleHandler(w http.ResponseWriter, r *htt
 		moduleType = created
 	}
 
-	occurrence, err := buildUnknownModuleOccurrence(optionID, moduleType, user.ID, payload.Materials)
+	occurrence, err := buildUnknownModuleOccurrence(optionID, moduleType, user.ID, payload.FloorIDs, payload.Materials)
 	if err != nil {
 		app.serverErrorResponse(w, r, err)
 		return
